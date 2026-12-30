@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">会兵SysRec</string>
+    <string name="notif_channel">内录状态</string>
+    <string name="notif_starting">正在启动…</string>
+    <string name="notif_stop">停止</string>
+    <string name="notif_mic">正在使用麦克风</string>
+</resources>

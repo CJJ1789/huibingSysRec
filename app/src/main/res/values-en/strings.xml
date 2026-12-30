@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Wang Huibing Mic Loop</string>
+    <string name="notif_channel">Loopback status</string>
+    <string name="notif_starting">Starting…</string>
+    <string name="notif_stop">Stop</string>
+    <string name="notif_mic">Using microphone</string>
+</resources>
