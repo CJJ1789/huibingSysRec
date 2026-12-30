@@ -123,11 +123,26 @@ fun SettingsPage(state: AppState, nav: MochiNavigator) {
             item { ThemeColorSection(state) }
         }
         item {
-            MochiListSection(header = t["section.about"]) {
+            MochiListSection(header = t["section.about"], footer = t["update.desc"]) {
                 MochiListRow(
                     title = t["about.version"],
                     value = BuildConfig.VERSION_NAME,
                     leading = { MochiLucideIcon("layers") },
+                )
+                MochiListRow(
+                    title = t["about.update"],
+                    subtitle = when {
+                        state.updateChecking -> t["update.checking"]
+                        state.updateLatest != null -> t.f("update.available", state.updateLatest!!)
+                        state.updateMessage != null -> state.updateMessage
+                        else -> null
+                    },
+                    value = if (state.updateLatest != null) state.updateLatest else null,
+                    leading = { MochiLucideIcon("refresh-cw") },
+                    chevron = true,
+                    onClick = {
+                        if (state.updateLatest != null) state.openUpdatePage() else state.checkUpdate()
+                    },
                 )
                 MochiListRow(
                     title = t["about.logs"],

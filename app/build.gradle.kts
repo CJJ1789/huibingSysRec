@@ -14,6 +14,10 @@ android {
         targetSdk = 34
         versionCode = 2711
         versionName = "27.1.1"
+        // 只保留中英两种语言，砍掉三方库自带的其他几十种语言资源
+        resourceConfigurations += listOf("zh", "en")
+        // 只打真机常见的两种 ABI（x86 模拟器用的 so 一并去掉）
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     signingConfigs {
@@ -58,7 +62,21 @@ android {
 
     packaging {
         resources {
-            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            // 许可证、版本标记、调试探针等运行时用不到的元数据一律不进包
+            excludes += "/META-INF/**"
+            excludes += "DebugProbesKt.bin"
+            excludes += "kotlin-tooling-metadata.json"
+            excludes += "assets/licenses/**"
+            excludes += "assets/nothing/**"
+            excludes += "assets/dexopt/**"
+            excludes += "kotlin/**"
+            excludes += "**/*.kotlin_builtins"
+        }
+        // dex 默认不压缩存放（为了安装快），但 classes.dex 占了包体 90%：
+        // 压缩后能小一半以上。桌面/守护进程用 app_process + CLASSPATH 加载 APK 时，
+        // ART 对压缩过的 dex 走解压到内存映射的路径，功能一致。
+        dex {
+            useLegacyPackaging = true
         }
     }
 }

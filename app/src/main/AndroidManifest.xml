@@ -3,6 +3,8 @@
 
     <!-- 读取应用列表 -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- 检查更新（读取仓库里的 version.txt） -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- 前台服务（保持内录守护进程存活） -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />

@@ -14,3 +14,8 @@
 -keep class moe.shizuku.** { *; }
 
 # 3) 清单里声明的组件（Activity / Service / Receiver）由 AAPT 自动生成 keep 规则，这里不用再写
+
+# 4) 包体精简：丢掉行号表与局部变量表。R8 默认会保留这两张表（占用 dex 很大一块），
+#    我们的诊断信息都写在日志文本里、不依赖堆栈行号，可以安全去掉。
+-keepattributes SourceFile
+-keepattributes !LineNumberTable,!LocalVariableTable

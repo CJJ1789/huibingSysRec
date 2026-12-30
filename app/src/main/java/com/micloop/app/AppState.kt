@@ -104,6 +104,12 @@ class AppState(context: Context) {
 
     private var checking = false
 
+    /** 检查更新：远端最新版本号（比本机高时才有值）与下载页地址 */
+    var updateLatest by mutableStateOf<String?>(null); private set
+    var updateUrl by mutableStateOf(Update.DEFAULT_PAGE); private set
+    var updateChecking by mutableStateOf(false); private set
+    var updateMessage by mutableStateOf<String?>(null); private set
+
     val running: Boolean get() = sessionState == MicController.STATE_RUNNING
     val starting: Boolean get() = sessionState == MicController.STATE_STARTING
 
@@ -136,6 +142,7 @@ class AppState(context: Context) {
             }
         }
         checkAuth()
+        autoCheckUpdate()
     }
 
     private fun resolveLangCode(): String = texts.code
@@ -340,6 +347,60 @@ class AppState(context: Context) {
         try {
             app.stopService(Intent(app, MicService::class.java))
         } catch (_: Throwable) {
+        }
+    }
+
+    // ---------------- 检查更新 ----------------
+
+    private val sp get() = app.getSharedPreferences("micloop_update", android.content.Context.MODE_PRIVATE)
+
+    /** 启动时静默检查：一天最多一次，只有发现更高版本才提示。 */
+    private fun autoCheckUpdate() {
+        val last = sp.getLong("lastCheck", 0L)
+        if (System.currentTimeMillis() - last < 24L * 3600L * 1000L) return
+        runUpdateCheck(manual = false)
+    }
+
+    /** 手动检查：结果一定给反馈（已是最新 / 发现新版本 / 检查失败）。 */
+    fun checkUpdate() {
+        if (updateChecking) return
+        runUpdateCheck(manual = true)
+    }
+
+    private fun runUpdateCheck(manual: Boolean) {
+        if (updateChecking) return
+        updateChecking = true
+        Thread {
+            val r = Update.check()
+            main.post {
+                updateChecking = false
+                sp.edit().putLong("lastCheck", System.currentTimeMillis()).apply()
+                val latest = r.latest
+                updateUrl = r.url
+                if (latest == null) {
+                    updateLatest = null
+                    updateMessage = if (manual) texts.f("update.fail", r.error ?: "-") else null
+                    if (manual) notice = texts.f("update.fail", r.error ?: "-")
+                    return@post
+                }
+                val newer = Update.isNewer(latest, Update.currentVersion())
+                updateLatest = if (newer) latest else null
+                updateMessage = if (newer) texts.f("update.available", latest)
+                else texts.f("update.latest", Update.currentVersion())
+                if (newer) notice = texts.f("update.available", latest)
+                else if (manual) notice = texts.f("update.latest", Update.currentVersion())
+            }
+        }.start()
+    }
+
+    /** 打开下载页 */
+    fun openUpdatePage() {
+        try {
+            val i = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(updateUrl))
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            app.startActivity(i)
+        } catch (t: Throwable) {
+            notice = texts.f("update.fail", t.javaClass.simpleName)
         }
     }
 
