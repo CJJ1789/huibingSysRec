@@ -16,8 +16,17 @@ android {
         versionName = "27.1.1"
         // 只保留中英两种语言，砍掉三方库自带的其他几十种语言资源
         resourceConfigurations += listOf("zh", "en")
-        // 只打真机常见的两种 ABI（x86 模拟器用的 so 一并去掉）
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        // 只打 arm64：安卓 13（minSdk 33）及以上的设备基本都是 64 位，32 位机型极少，没必要带上。
+        // 需要出 32 位 / 兼容包时不用改代码，构建时加参数即可：
+        //   gradle :app:assembleRelease -Pabis=arm64-v8a,armeabi-v7a
+        //   gradle :app:assembleRelease -Pabis=arm64-v8a,armeabi-v7a,x86_64   （模拟器）
+        ndk {
+            val abis = (project.findProperty("abis") as String?)
+                ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+                ?.takeIf { it.isNotEmpty() }
+                ?: listOf("arm64-v8a")
+            abiFilters += abis
+        }
     }
 
     signingConfigs {

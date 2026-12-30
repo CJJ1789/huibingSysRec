@@ -36,3 +36,8 @@ github.com/NanCheng-L/MeowMic
 - liquid.refract.im —— 玻璃折射绘制方法参考
  
 排名不分先后，感谢这些开源项目与作者。
+
+许可证
+
+本项目以 GNU General Public License v3.0（GPLv3）发布，完整条款见仓库根目录的 LICENSE 文件。
+你可以自由使用、修改和再分发，但分发修改后的版本时必须同样以 GPLv3 开源，并保留版权与许可声明。
