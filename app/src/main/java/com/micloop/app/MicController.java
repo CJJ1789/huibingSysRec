@@ -89,19 +89,78 @@ final class MicController {
         return message == null ? "" : message;
     }
 
+    /**
+     * 应用身份指纹（版本号 + 安装时间）。
+     * 覆盖安装后这两个值都会变，用来识别「上一版启动的守护进程还在跑」。
+     */
+    private static String ownerSignature(Context ctx) {
+        try {
+            android.content.pm.PackageInfo pi = ctx.getPackageManager()
+                    .getPackageInfo(ctx.getPackageName(), 0);
+            return pi.versionCode + "/" + pi.lastUpdateTime;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 记录本次的应用身份；返回 true 表示「上次记录的身份和现在不同」= 刚被更新过。 */
+    private static boolean takeOwnerChanged(Context ctx) {
+        String now = ownerSignature(ctx);
+        if (now == null) return false;
+        android.content.SharedPreferences sp = ctx.getSharedPreferences(
+                "micloop_owner", Context.MODE_PRIVATE);
+        String old = sp.getString("sig", null);
+        if (!now.equals(old)) sp.edit().putString("sig", now).apply();
+        return old != null && !old.equals(now);
+    }
+
+    /**
+     * App 被覆盖安装后，上一版启动的守护进程还在后台跑（它是 root/shell 进程，
+     * 升级 App 不会连带退出），状态文件也还写着 ACTIVE，于是新版本一打开就显示「运行中/加载中」。
+     * 这里把它杀掉并清掉状态文件，回到待机。
+     */
+    private static void reapStaleDaemon() {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                exec("pkill -f 'com.micloop.app.daemon.MicServerMai[n]' >/dev/null 2>&1; "
+                        + "rm -f " + MicServerMain.UI_PATH + " " + MicServerMain.CMD_PATH
+                        + " " + MicServerMain.UI_PATH + ".t " + MicServerMain.CMD_PATH + ".t", 5000);
+                synchronized (LOCK) {
+                    state = STATE_IDLE;
+                    message = "";
+                }
+                notifyListeners();
+            }
+        }, "micloop-reap").start();
+    }
+
     /** App 重开时探测守护进程是否仍在会话中（状态文件里有 ACTIVE/INJECTED 等）。 */
     static void probe(Context ctx) {
+        final Context app;
         final int gen;
         synchronized (LOCK) {
             if (state == STATE_STARTING || state == STATE_RUNNING) return;
             appCtx = ctx.getApplicationContext();
+            app = appCtx;
             gen = generation;
+        }
+        if (takeOwnerChanged(app)) {
+            // 刚被覆盖安装：先清掉上一版留下的会话，避免误显示「运行中」
+            reapStaleDaemon();
+            return;
         }
         new Thread(new Runnable() {
             @Override
             public void run() {
                 String line = stateLine(readState());
                 if (line.length() > 0 && isSessionStatus(line) && !line.startsWith("INJECTING|")) {
+                    // 状态文件说在跑，还要确认守护进程真的活着（被系统杀掉时会留下过期状态）
+                    if (!daemonAlive()) {
+                        exec("rm -f " + MicServerMain.UI_PATH + " " + MicServerMain.CMD_PATH, 4000);
+                        setState(STATE_IDLE, "", gen);
+                        return;
+                    }
                     setState(STATE_RUNNING, describe(line), gen);
                     startLogTail();
                 }
@@ -507,6 +566,13 @@ final class MicController {
                 + "export CLASSPATH=\"$APK\"\n"
                 + "exec /system/bin/app_process /system/bin com.micloop.app.daemon.MicServerMain \"$@\"\n";
         return text;
+    }
+
+    /** 守护进程是否真的活着（进程名是 com.micloop.app.daemon.MicServerMain）。 */
+    private static boolean daemonAlive() {
+        SuResult r = exec("pgrep -f 'com.micloop.app.daemon.MicServerMai[n]' 2>/dev/null", 4000);
+        String out = r.output == null ? "" : r.output.trim();
+        return out.length() > 0 && out.matches("(?s).*\\d.*");
     }
 
     private static String readState() {
