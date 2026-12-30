@@ -43,6 +43,8 @@ final class MicController {
 
     // 守护进程 / 麦克风子进程的日志尾巴：以前只写 /data/local/tmp，界面上根本看不到
     private static volatile boolean tailing = false;
+    /** 只有「运行日志」页可见时才搬日志，避免后台不停 su。 */
+    private static volatile boolean tailWanted = false;
     private static Thread tailThread;
     private static String tailDaemonSeen = "";
     private static String tailChildSeen = "";
@@ -418,10 +420,10 @@ final class MicController {
                         startLogTail();
                     }
                 }
-                sleep(600);
+                sleep(1200);
             }
         } catch (Throwable t) {
-            log("控制线程异常: " + brief(t));
+            log("控制线程异常：" + brief(t));
             dumpDiagnostics("异常");
             fail(gen, tr("启动异常：", "Start failed: ") + brief(t));
         }
@@ -748,20 +750,30 @@ final class MicController {
         }
     }
 
-    /** 把守护进程与麦克风子进程的日志实时搬进 App 的「运行日志」里。 */
+    /** 运行日志页进入/离开时调用：只有页面可见才抓日志。 */
+    static void setLogTailActive(boolean on) {
+        tailWanted = on;
+        if (on) {
+            startLogTail();
+        } else {
+            stopLogTail();
+        }
+    }
+
+    /** 把守护进程与麦克风子进程的日志实时搬进 App 的「运行日志」里（两次 tail 合并成一条命令）。 */
     private static void startLogTail() {
-        if (tailing) return;
+        if (tailing || !tailWanted) return;
         tailing = true;
         tailDaemonSeen = "";
         tailChildSeen = "";
         tailThread = new Thread(new Runnable() {
             @Override
             public void run() {
-                while (tailing) {
-                    tailDaemonSeen = pump(MicServerMain.LOG_PATH, "D ", tailDaemonSeen);
-                    tailChildSeen = pump("/data/local/tmp/.micloop_micchild.log", "M ", tailChildSeen);
-                    try { Thread.sleep(900); } catch (InterruptedException ignored) {}
+                while (tailing && tailWanted) {
+                    tailBoth();
+                    try { Thread.sleep(1500); } catch (InterruptedException ignored) {}
                 }
+                tailing = false;
             }
         }, "micloop-tail");
         tailThread.setDaemon(true);
@@ -773,14 +785,24 @@ final class MicController {
         Thread t = tailThread;
         tailThread = null;
         if (t != null) {
-            try { t.join(400); } catch (InterruptedException ignored) {}
+            try { t.join(300); } catch (InterruptedException ignored) {}
         }
     }
 
-    /** 读文件末尾若干行，接在上次看到的那一行后面，返回新的「最后一行」。 */
-    private static String pump(String path, String prefix, String lastSeen) {
-        SuResult r = exec("tail -n 40 " + path + " 2>/dev/null", 1500);
-        String out = r.output;
+    private static void tailBoth() {
+        SuResult r = exec("echo @@D; tail -n 40 " + MicServerMain.LOG_PATH + " 2>/dev/null; "
+                + "echo @@M; tail -n 40 /data/local/tmp/.micloop_micchild.log 2>/dev/null", 2000);
+        String out = r.output == null ? "" : r.output;
+        int di = out.indexOf("@@D");
+        int mi = out.indexOf("@@M");
+        String dPart = di < 0 ? "" : out.substring(di + 3, mi > di ? mi : out.length());
+        String mPart = mi < 0 ? "" : out.substring(mi + 3);
+        if (dPart.length() > 0) tailDaemonSeen = consume(dPart, "D ", tailDaemonSeen);
+        if (mPart.length() > 0) tailChildSeen = consume(mPart, "M ", tailChildSeen);
+    }
+
+    /** 把本次 tail 到的内容接在上次看到的那一行后面，返回新的「最后一行」。 */
+    private static String consume(String out, String prefix, String lastSeen) {
         if (out == null || out.trim().length() == 0) return lastSeen;
         String[] lines = out.split("\n");
         int start = 0;

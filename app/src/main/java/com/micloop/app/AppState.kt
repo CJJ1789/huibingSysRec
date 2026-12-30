@@ -102,6 +102,8 @@ class AppState(context: Context) {
     var shizukuAvailable by mutableStateOf(false); private set
     var shizukuGranted by mutableStateOf(false); private set
 
+    private var checking = false
+
     val running: Boolean get() = sessionState == MicController.STATE_RUNNING
     val starting: Boolean get() = sessionState == MicController.STATE_STARTING
 
@@ -131,7 +133,6 @@ class AppState(context: Context) {
                 shizukuState = shizukuText()
                 if (granted) notice = texts["notice.shizukuGranted"]
                 else notice = texts["notice.shizukuDenied"]
-                MicController.invalidateAuth()
             }
         }
         checkAuth()
@@ -350,40 +351,55 @@ class AppState(context: Context) {
         else -> texts["shizuku.denied"]
     }
 
-    fun checkAuth() {
-        rootState = texts["shizuku.checking"]
-        shizukuState = texts["shizuku.checking"]
+    /** 启动时跑一次：Root 与 Shizuku 都查，只更新状态、不弹提示。 */
+    fun checkAuth() = runCheck(root = true, shizuku = true, forceRoot = false, toast = false)
+
+    /** 点 Root 行：只查 Root，完全不碰 Shizuku。 */
+    fun checkRoot() = runCheck(root = true, shizuku = false, forceRoot = true, toast = true)
+
+    /** 点 Shizuku 行：只查 Shizuku，完全不碰 Root。 */
+    fun checkShizuku() = runCheck(root = false, shizuku = true, forceRoot = false, toast = false)
+
+    private fun runCheck(root: Boolean, shizuku: Boolean, forceRoot: Boolean, toast: Boolean) {
+        if (checking) return
+        checking = true
+        if (root) rootState = texts["auth.checking"]
+        if (shizuku) shizukuState = texts["shizuku.checking"]
         Thread {
-            val ok = MicController.hasRoot(true)
-            val shizukuUp = ShizukuBridge.available()
-            val shizukuOk = ShizukuBridge.granted()
+            val ok = if (root) MicController.hasRoot(forceRoot) else rootOk
+            val shizukuUp = if (shizuku) ShizukuBridge.available() else shizukuAvailable
+            val shizukuOk = if (shizuku) (shizukuUp && ShizukuBridge.granted()) else shizukuGranted
             main.post {
-                rootOk = ok
-                rootState = if (ok) texts["auth.granted"] else texts["auth.denied"]
-                shizukuAvailable = shizukuUp
-                shizukuGranted = shizukuOk
-                shizukuState = when {
-                    !shizukuUp -> texts["shizuku.absent"]
-                    shizukuOk -> texts["shizuku.granted"]
-                    else -> texts["shizuku.denied"]
+                checking = false
+                if (root) {
+                    rootOk = ok
+                    rootState = if (ok) texts["auth.granted"] else texts["auth.denied"]
                 }
-                MicController.invalidateAuth()
+                if (shizuku) {
+                    shizukuAvailable = shizukuUp
+                    shizukuGranted = shizukuOk
+                    shizukuState = when {
+                        !shizukuUp -> texts["shizuku.absent"]
+                        shizukuOk -> texts["shizuku.granted"]
+                        else -> texts["shizuku.denied"]
+                    }
+                }
+                if (toast) notice = if (ok) texts["notice.rootOk"] else texts["notice.rootNeed"]
             }
         }.start()
     }
 
-    /** 兼容旧调用名 */
-    fun checkRoot() = checkAuth()
-
     fun requestShizuku() {
         if (!ShizukuBridge.available()) {
+            shizukuState = texts["shizuku.absent"]
             notice = texts["notice.shizukuAbsent"]
-            checkAuth()
             return
         }
         if (ShizukuBridge.granted()) {
+            shizukuGranted = true
+            shizukuAvailable = true
+            shizukuState = texts["shizuku.granted"]
             notice = texts["notice.shizukuGranted"]
-            checkAuth()
             return
         }
         ShizukuBridge.requestPermission(REQUEST_SHIZUKU)

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
@@ -25,6 +26,12 @@ import ui.feice.mochi.theme.MochiTheme
 fun LogScreen(state: AppState) {
     val t = state.texts
     val clipboard = LocalClipboardManager.current
+    // 只在日志页可见时抓日志，离开就停，避免后台持续 su 费性能
+    DisposableEffect(Unit) {
+        MicController.setLogTailActive(true)
+        onDispose { MicController.setLogTailActive(false) }
+    }
+
     val logs by produceState(initialValue = MicController.recentLogs(200)) {
         while (true) {
             value = MicController.recentLogs(200)

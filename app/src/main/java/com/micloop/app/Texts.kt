@@ -77,6 +77,7 @@ private val ZH_MAP: Map<String, String> = mapOf(
     "row.logs" to "运行日志",
     "row.logs.subtitle" to "查看守护进程与音频策略的输出",
     "auth.granted" to "已授权",
+    "auth.checking" to "检测中…",
     "reset.all" to "重置所有设置",
     "reset.all.desc" to "还原出厂设置，清除目标、来源、音量与外观",
     "reset.dialog.title" to "重置所有设置？",
@@ -225,6 +226,8 @@ private val ZH_MAP: Map<String, String> = mapOf(
     "notice.shizukuGranted" to "Shizuku 已授权",
     "notice.shizukuDenied" to "Shizuku 授权被拒绝",
     "notice.authMissing" to "未检测到 Root 或 Shizuku 授权，无法启动内录",
+    "notice.rootOk" to "已获取 Root 授权",
+    "notice.rootNeed" to "未检测到 Root 授权，请确认 Root 已开启",
 
 )
 
@@ -263,6 +266,7 @@ private val EN_MAP: Map<String, String> = mapOf(
     "row.logs" to "Logs",
     "row.logs.subtitle" to "Daemon and audio policy output",
     "auth.granted" to "Granted",
+    "auth.checking" to "Checking…",
     "reset.all" to "Reset all settings",
     "reset.all.desc" to "Factory reset: clears targets, sources, levels and appearance",
     "reset.dialog.title" to "Reset all settings?",
@@ -411,5 +415,7 @@ private val EN_MAP: Map<String, String> = mapOf(
     "notice.shizukuGranted" to "Shizuku permission granted",
     "notice.shizukuDenied" to "Shizuku permission denied",
     "notice.authMissing" to "Root or Shizuku permission is required to start loopback",
+    "notice.rootOk" to "Root access granted",
+    "notice.rootNeed" to "Root access not detected. Make sure Root is enabled.",
 
 )
