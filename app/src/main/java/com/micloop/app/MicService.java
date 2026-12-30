@@ -52,6 +52,18 @@ public class MicService extends Service {
     }
 
     @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        // 用户从最近任务划掉 App：停止守护进程和通知，避免下次打开还显示「运行中」
+        MicController.stop();
+        try {
+            stopForeground(STOP_FOREGROUND_REMOVE);
+        } catch (Throwable ignored) {
+        }
+        stopSelf();
+        super.onTaskRemoved(rootIntent);
+    }
+
+    @Override
     public void onDestroy() {
         MicController.removeListener(listener);
         MicController.stop();

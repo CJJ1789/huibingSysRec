@@ -8,10 +8,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlinx.collections.immutable.persistentListOf
-import ui.feice.mochi.list.MochiListPickerRow
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.list.MochiListButton
@@ -20,22 +17,6 @@ import ui.feice.mochi.list.MochiListSection
 import ui.feice.mochi.list.MochiListSliderRow
 import ui.feice.mochi.navigation.MochiLazyLargeTitleScaffold
 import ui.feice.mochi.navigation.MochiNavigator
-
-/** 每一路音源的额外延迟预设（0 = 完全不推迟）。 */
-private val PRESET_MS = listOf(0, 20, 60, 100)
-
-private fun nearestPreset(latencyMs: Int): Int {
-    var best = 0
-    var bestDiff = Int.MAX_VALUE
-    PRESET_MS.forEachIndexed { i, ms ->
-        val d = abs(latencyMs - ms)
-        if (d < bestDiff) {
-            bestDiff = d
-            best = i
-        }
-    }
-    return best
-}
 
 private val FX_KEYS = listOf(
     "fx.classic", "fx.electric", "fx.distortion", "fx.noise", "fx.robot", "fx.demon", "fx.echo",
@@ -364,18 +345,9 @@ private fun LatencyControls(
     enabled: Boolean,
     onChange: (Int) -> Unit,
 ) {
-    val presets = persistentListOf("0 ms", "20 ms", "60 ms", "100 ms")
     var dragging by remember(label) { mutableStateOf<Float?>(null) }
     val shown = dragging ?: latencyMs.toFloat()
 
-    MochiListPickerRow(
-        title = label,
-        options = presets,
-        selectedIndex = nearestPreset(latencyMs),
-        onSelect = { onChange(PRESET_MS[it]) },
-        leading = { MochiLucideIcon("gauge") },
-        enabled = enabled,
-    )
     MochiListSliderRow(
         value = shown,
         onValueChange = { dragging = it },
