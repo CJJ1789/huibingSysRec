@@ -48,6 +48,45 @@ class AppState(context: Context) {
     var explodeLevel by mutableIntStateOf(Store.explodeLevel(app)); private set
     var explodeEffect by mutableIntStateOf(Store.explodeEffect(app)); private set
 
+    // ---------------- 出厂重置 ----------------
+
+    /** 还原出厂设置：停止内录、删除导入的本地音频、清空所有偏好，然后重新读回默认值。 */
+    fun resetAll() {
+        if (running || starting) stopSession()
+        try {
+            if (musicPath.isNotEmpty()) File(musicPath).delete()
+        } catch (_: Throwable) {
+        }
+        Store.resetAll(app)
+        Store.ensureDefaultTarget(app)
+
+        lang = Store.lang(app)
+        seedColor = Store.seedColor(app)
+        targets = Store.targets(app)
+        sources = Store.sources(app)
+        musicPath = Store.musicPath(app)
+        musicName = Store.musicName(app)
+        loop = Store.musicLoop(app)
+        musicGain = Store.musicGain(app)
+        micEnabled = Store.micEnabled(app)
+        micGain = Store.micGain(app)
+        micLatency = Store.micLatency(app)
+        denoiseOn = Store.denoiseOn(app)
+        denoiseLevel = Store.denoiseLevel(app)
+        explodeOn = Store.explodeOn(app)
+        explodeLevel = Store.explodeLevel(app)
+        explodeEffect = Store.explodeEffect(app)
+        look = Store.look(app)
+        shade = Store.shade(app)
+        wallpaper = Store.wallpaperColors(app)
+        glass = Store.glass(app)
+        listStyle = Store.listStyle(app)
+        topBar = Store.topBarStyle(app)
+
+        MicController.setLang(resolveLangCode())
+        notice = texts["notice.resetDone"]
+    }
+
     // ---------------- UI 设置 ----------------
     var look by mutableStateOf(Store.look(app)); private set
     var shade by mutableStateOf(Store.shade(app)); private set

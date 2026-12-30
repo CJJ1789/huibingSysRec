@@ -322,6 +322,13 @@ object Store {
 
     fun setLang(c: Context, v: String) = sp(c).edit().putString(K_LANG, v).apply()
 
+    // ------------------------------------------------------------ 出厂重置
+
+    /** 清空全部持久化设置，所有读取恢复默认值；默认目标会在下次 ensureDefaultTarget 时写回。 */
+    fun resetAll(c: Context) {
+        sp(c).edit().clear().apply()
+    }
+
     // ------------------------------------------------------------ 生成守护进程配置
 
     /** 把当前选择转换成守护进程需要的 Config（跳过已卸载的应用）。 */

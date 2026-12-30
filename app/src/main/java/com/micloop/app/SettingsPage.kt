@@ -1,10 +1,17 @@
 package com.micloop.app
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import kotlinx.collections.immutable.persistentListOf
+import ui.feice.mochi.basic.MochiConfirmationDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
 import ui.feice.mochi.icons.MochiLucideIcon
 import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.list.MochiListIconTile
@@ -27,6 +34,7 @@ fun SettingsPage(state: AppState, nav: MochiNavigator) {
     val t = state.texts
     val uriHandler = LocalUriHandler.current
     val colorEditable = state.look == "mochi" || state.look == "material"
+    var confirmReset by remember { mutableStateOf(false) }
 
     fun open(url: String): () -> Unit = {
         try {
@@ -130,6 +138,16 @@ fun SettingsPage(state: AppState, nav: MochiNavigator) {
             }
         }
         item {
+            MochiListSection(footer = t["reset.all.desc"]) {
+                MochiListRow(
+                    title = t["reset.all"],
+                    leading = { MochiLucideIcon("rotate-ccw") },
+                    chevron = true,
+                    onClick = { confirmReset = true },
+                )
+            }
+        }
+        item {
             MochiListSection(header = t["section.credits"], footer = t["credits.footer"]) {
                 CreditRow(
                     t["credit.wang"], t["credit.wang.desc"], "star", Color(0xFFE85D75),
@@ -168,6 +186,28 @@ fun SettingsPage(state: AppState, nav: MochiNavigator) {
             }
         }
     }
+
+    MochiConfirmationDialog(
+        visible = confirmReset,
+        onDismissRequest = { confirmReset = false },
+        title = t["reset.dialog.title"],
+        message = t["reset.dialog.message"],
+        actions = persistentListOf(
+            MochiDialogAction(
+                label = t["reset.dialog.cancel"],
+                role = MochiDialogActionRole.Cancel,
+                onClick = { confirmReset = false },
+            ),
+            MochiDialogAction(
+                label = t["reset.dialog.ok"],
+                role = MochiDialogActionRole.Destructive,
+                onClick = {
+                    confirmReset = false
+                    state.resetAll()
+                },
+            ),
+        ),
+    )
 }
 
 @Composable

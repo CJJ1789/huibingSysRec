@@ -137,7 +137,7 @@ fun SessionStatusSection(state: AppState, nav: MochiNavigator) {
         )
         MochiListRow(
             title = t["row.root"],
-            subtitle = if (state.rootOk) t["row.root.recheck"] else t["row.root.need"],
+            subtitle = if (state.rootOk) t["row.root.ok"] else t["row.root.need"],
             leading = { MochiLucideIcon("shield-check") },
             chevron = true,
             onClick = { state.checkRoot() },
