@@ -39,7 +39,6 @@ class AppState(context: Context) {
     var musicGain by mutableIntStateOf(Store.musicGain(app)); private set
     var micEnabled by mutableStateOf(Store.micEnabled(app)); private set
     var micGain by mutableIntStateOf(Store.micGain(app)); private set
-    var micLatency by mutableIntStateOf(Store.micLatency(app)); private set
 
     // ---------------- 降噪 / 炸麦 ----------------
     var denoiseOn by mutableStateOf(Store.denoiseOn(app)); private set
@@ -70,7 +69,6 @@ class AppState(context: Context) {
         musicGain = Store.musicGain(app)
         micEnabled = Store.micEnabled(app)
         micGain = Store.micGain(app)
-        micLatency = Store.micLatency(app)
         denoiseOn = Store.denoiseOn(app)
         denoiseLevel = Store.denoiseLevel(app)
         explodeOn = Store.explodeOn(app)
@@ -160,26 +158,6 @@ class AppState(context: Context) {
     }
 
     fun isTarget(pkg: String): Boolean = targets.any { it.pkg == pkg }
-
-    /** 真实麦克风这一路的额外延迟（毫秒）。 */
-    fun updateMicLatency(ms: Int) {
-        Store.setMicLatency(app, ms)
-        micLatency = Store.micLatency(app)
-        if (running) MicController.setMicLatency(ms)
-    }
-
-    /**
-     * 单一路音源的额外延迟（毫秒）。运行中直接补/丢缓冲帧，不用重启会话；
-     * 没在跑就只存下来，下次启动会话时生效。
-     */
-    fun setSourceLatency(pkg: String, latencyMs: Int) {
-        Store.setSourceLatency(app, pkg, latencyMs)
-        sources = Store.sources(app)
-        if (running) {
-            val uid = Store.uidOf(app, pkg)
-            if (uid > 0) MicController.setSourceLatency(uid, latencyMs)
-        }
-    }
 
     // ---------------- 来源 ----------------
 

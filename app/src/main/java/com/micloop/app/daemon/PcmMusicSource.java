@@ -176,8 +176,8 @@ final class PcmMusicSource {
     }
 
     private void emitChunk(short[] pcm) throws Exception {
-        // 节流：最多领先写入线程 2 块（约 40ms），实现按实时速度播放
-        while (!stopped && (produced.get() - mixer.takenChunks()) > 2) {
+        // 节流：最多领先写入线程 1 块（约 20ms），降低本地音频延迟
+        while (!stopped && (produced.get() - mixer.takenChunks()) > 1) {
             Thread.sleep(4);
         }
         if (stopped) return;

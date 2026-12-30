@@ -11,10 +11,8 @@ import java.util.List;
  * 写出线程每 20ms 从所有 Track 各取 960 帧相加、饱和后写入目标的虚拟麦克风。
  * 某一路暂时没数据就按静音处理，不会阻塞其它来源。
  *
- * 积压上限参考 GlassMic（AudioPolicyMain：注入缓冲 100ms、写出阻塞超时 60ms 才丢弃）：
- * 只有某路积压超过 200ms 才裁掉最旧的、保留最新 120ms（同时打日志），
- * 绝不再像上一版那样一有抖动就把整条队列砍到 10ms —— 那会把声音切成
- * 「10ms 响、50ms 静音」的碎块（用户实测录音波形就是一截一截的）。
+ * 延迟固定为最低：某路积压超过 80ms 就裁掉最旧的、保留最新 40ms（同时打日志），
+ * 避免队列越积越多把声音拖得“慢半拍”；同时保留 40ms 余量，不做更激进裁剪以免切碎。
  */
 final class Mixer {
 
@@ -76,52 +74,16 @@ final class Mixer {
         private int count = 0;
         private volatile int gainPct;
 
-        // 积压上限：超过 200ms 才裁到 120ms（GlassMic 的注入缓冲就是 100ms，
-        // 说明系统侧消费本来就是成簇的，阈值太小会周期性触发裁剪 → 把声音切碎）
-        private static final int TRIM_MAX_FRAMES = 9600;    // 200ms @48k
-        private static final int TRIM_KEEP_FRAMES = 5760;   // 120ms @48k
+        // 积压上限：超过 80ms 就裁到 40ms，把延迟封顶在可接受的小范围内
+        private static final int TRIM_MAX_FRAMES = 3840;    // 80ms @48k
+        private static final int TRIM_KEEP_FRAMES = 1920;   // 40ms @48k
         private long lastTrimLogMs = 0L;
         private long droppedFrames = 0;
-        /** 这一路额外的延迟水位（帧）。>0 时队列里恒定压着这么多静音，数据整体推后。 */
-        private int latencyFrames = 0;
 
         Track(int gainPct) {
             this.gainPct = Math.max(0, Math.min(100, gainPct));
             // 环形缓冲本身不需要很大：正常只占用 10~30ms，超出的部分会被裁剪掉
             this.ring = new short[48000 * 2];
-        }
-
-        /**
-         * 把这一路的水位调到 frames 帧：不够就补静音（延迟变大），多了就丢掉最旧的帧（延迟变小）。
-         * 混音端按实时速度取走，所以水位稳定在 frames 帧 = 这一路被推迟 frames/48 ms。
-         */
-        void setLatencyFrames(int frames) {
-            frames = Math.max(0, frames);
-            synchronized (lock) {
-                latencyFrames = frames;
-                int pending = count / 2;
-                if (pending < frames) {
-                    int add = frames - pending;
-                    short[] zeros = new short[add * 2];
-                    if (count + zeros.length > ring.length) {
-                        int drop = count + zeros.length - ring.length;
-                        drop += drop & 1;
-                        if (drop > count) drop = count;
-                        head = (head + drop) % ring.length;
-                        count -= drop;
-                    }
-                    for (int i = 0; i < zeros.length; i++) {
-                        ring[(head + count + i) % ring.length] = 0;
-                    }
-                    count += zeros.length;
-                } else if (pending > frames) {
-                    int drop = (pending - frames) * 2;
-                    drop += drop & 1;
-                    if (drop > count) drop = count;
-                    head = (head + drop) % ring.length;
-                    count -= drop;
-                }
-            }
         }
 
         /** 环形缓冲里还没被写线程取走的帧数（≈ 积压量，用来判断麦克风这一路是不是被堵住）。 */
@@ -194,11 +156,9 @@ final class Mixer {
         void pull(int[] acc, int frames) {
             int gain = gainPct;
             synchronized (lock) {
-                // 积压超过上限：丢掉最旧的帧，只保留最新的一小段 —— 延迟封顶，体感 0 延迟
-                int trimMax = Math.max(TRIM_MAX_FRAMES, latencyFrames + 4800);
-                int trimKeep = Math.max(TRIM_KEEP_FRAMES, latencyFrames + 2400);
-                if (count > trimMax * 2) {
-                    int keep = trimKeep * 2;
+                // 积压超过上限：丢掉最旧的帧，只保留最新一小段 —— 延迟封顶
+                if (count > TRIM_MAX_FRAMES * 2) {
+                    int keep = TRIM_KEEP_FRAMES * 2;
                     int drop = count - keep;
                     drop += drop & 1;
                     if (drop > count) drop = count;

@@ -80,7 +80,7 @@ private val ZH_MAP: Map<String, String> = mapOf(
     "reset.all" to "重置所有设置",
     "reset.all.desc" to "还原出厂设置，清除目标、来源、音量与外观",
     "reset.dialog.title" to "重置所有设置？",
-    "reset.dialog.message" to "将清除所有替换目标、音频来源、音量、延迟与外观设置，且无法撤销。",
+    "reset.dialog.message" to "将清除所有替换目标、音频来源、音量与外观设置，且无法撤销。",
     "reset.dialog.ok" to "重置",
     "reset.dialog.cancel" to "取消",
     "notice.resetDone" to "已还原出厂设置",
@@ -124,7 +124,6 @@ private val ZH_MAP: Map<String, String> = mapOf(
     "mic.current" to "当前：%s",
 
     "section.dsp" to "麦克风处理",
-    "source.latency" to "延迟",
     "dsp.denoise" to "降噪",
     "dsp.denoise.on" to "已开启",
     "dsp.denoise.off" to "未开启",
@@ -267,7 +266,7 @@ private val EN_MAP: Map<String, String> = mapOf(
     "reset.all" to "Reset all settings",
     "reset.all.desc" to "Factory reset: clears targets, sources, levels and appearance",
     "reset.dialog.title" to "Reset all settings?",
-    "reset.dialog.message" to "This clears every saved target, audio source, level, latency and appearance setting. It cannot be undone.",
+    "reset.dialog.message" to "This clears every saved target, audio source, level and appearance setting. It cannot be undone.",
     "reset.dialog.ok" to "Reset",
     "reset.dialog.cancel" to "Cancel",
     "notice.resetDone" to "Factory settings restored",
@@ -311,7 +310,6 @@ private val EN_MAP: Map<String, String> = mapOf(
     "mic.current" to "Now: %s",
 
     "section.dsp" to "Microphone processing",
-    "source.latency" to "Delay",
     "dsp.denoise" to "Noise reduction",
     "dsp.denoise.on" to "On",
     "dsp.denoise.off" to "Off",

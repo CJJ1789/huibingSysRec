@@ -25,15 +25,13 @@ import java.util.Locale;
  *   5. 通过 /data/local/tmp 下的文件收发状态与命令（不依赖 stdin/stdout）
  *
  * 命令格式（扩展 MeKit 的单来源 INJECT）：
- *   INJECT|<目标uid列表>|<来源uid:音量列表>|<本地音频路径或->|<loop 0/1>|<音乐音量>|<麦克风0/1>|<麦克风音量>|<降噪0/1>|<降噪强度>|<炸麦0/1>|<炸麦强度>|<炸麦效果>|<目标缓冲毫秒列表>|<来源延迟毫秒列表>|<麦克风延迟毫秒>
+ *   INJECT|<目标uid列表>|<来源uid:音量列表>|<本地音频路径或->|<loop 0/1>|<音乐音量>|<麦克风0/1>|<麦克风音量>|<降噪0/1>|<降噪强度>|<炸麦0/1>|<炸麦强度>|<炸麦效果>
  *   GAIN|music|<0-100>        调节本地音频音量
  *   GAIN|source|<uid>|<0-100> 调节某个来源应用的音量
  *   GAIN|mic|<0-100>          调节真实麦克风音量
  *   MIC|1|<0-100> / MIC|0     运行时开启/关闭真实麦克风混音
  *   DENOISE|<0/1>|<0-100>     降噪开关 / 强度
  *   EXPLODE|<0/1>|<1-100>|<0-6> 炸麦开关 / 强度 / 效果
- *   SRCLAT|<uid>|<0-200>      某一路来源的额外延迟
- *   MICLAT|<0-200>            麦克风这一路的额外延迟
  *   RELEASE / QUIT / PING
  *
  * 状态写入 /data/local/tmp/.micloop_ui：
@@ -236,22 +234,6 @@ public final class MicServerMain {
                     + " current=" + (current != null));
             return true;
         }
-        if (cmd.startsWith("SRCLAT|")) {
-            String[] lp = cmd.substring("SRCLAT|".length()).trim().split("\\|");
-            if (lp.length >= 2) {
-                int uid = parseInt(lp[0].trim(), -1);
-                int ms = Math.max(0, Math.min(200, parseInt(lp[1].trim(), 0)));
-                if (current != null && uid > 0) current.setSourceLatency(uid, ms);
-                logLine("SRCLAT uid=" + uid + " " + ms + "ms current=" + (current != null));
-            }
-            return true;
-        }
-        if (cmd.startsWith("MICLAT|")) {
-            int ms = Math.max(0, Math.min(200, parseInt(cmd.substring("MICLAT|".length()).trim(), 0)));
-            if (current != null) current.setMicLatency(ms);
-            logLine("MICLAT " + ms + "ms current=" + (current != null));
-            return true;
-        }
         if (cmd.equals("RELEASE")) {
             stopCurrent();
             publishState("IDLE|released");
@@ -272,7 +254,7 @@ public final class MicServerMain {
     }
 
     private static void handleInject(String cmd) {
-        String[] p = splitPreserve(cmd, '|', 16);
+        String[] p = splitPreserve(cmd, '|', 13);
         if (p.length < 5) {
             publishState("ERROR|INJECT 参数不足");
             return;
@@ -292,12 +274,6 @@ public final class MicServerMain {
         boolean explodeOn = p.length > 10 && "1".equalsIgnoreCase(p[10].trim());
         int explodeLevel = p.length > 11 ? Math.max(1, clampPct(parseInt(p[11].trim(), 60))) : 60;
         int explodeEffect = p.length > 12 ? Math.max(0, Math.min(6, parseInt(p[12].trim(), 0))) : 0;
-        // 第 14 段：与 targets 一一对应的注入缓冲毫秒数（内部固定 40ms）
-        int[] targetLatencyMs = p.length > 13 ? parseLatencyList(p[13]) : new int[0];
-        // 第 15 段：与 sources 一一对应的音源额外延迟毫秒数（0–200）
-        int[] sourceLatencyMs = p.length > 14 ? parseLatencyList(p[14]) : new int[0];
-        // 第 16 段：真实麦克风这一路的额外延迟毫秒数（0–200）
-        int micLatencyMs = p.length > 15 ? Math.max(0, Math.min(200, parseInt(p[15].trim(), 0))) : 0;
         if (targets.length == 0) {
             publishState("ERROR|没有目标 uid");
             return;
@@ -312,13 +288,10 @@ public final class MicServerMain {
                 + " sourceGains=" + java.util.Arrays.toString(sourceGains)
                 + " music=" + music + " loop=" + loop + " musicGain=" + musicGain
                 + " mic=" + micEnabled + " micGain=" + micGain
-                + " 目标缓冲=" + java.util.Arrays.toString(targetLatencyMs)
-                + " 音源延迟=" + java.util.Arrays.toString(sourceLatencyMs) + " 麦克风延迟=" + micLatencyMs
                 + " denoise=" + denoiseOn + "/" + denoiseLevel
                 + " explode=" + explodeOn + "/" + explodeLevel + "/" + explodeEffect);
         try {
-            MicSession s = new MicSession(systemContext, targets, targetLatencyMs, sources, sourceGains,
-                    sourceLatencyMs, micLatencyMs,
+            MicSession s = new MicSession(systemContext, targets, sources, sourceGains,
                     music, loop, musicGain, micEnabled, micGain,
                     denoiseOn, denoiseLevel, explodeOn, explodeLevel, explodeEffect);
             current = s;
@@ -520,19 +493,6 @@ public final class MicServerMain {
         }
         int[] out = new int[vals.size()];
         for (int i = 0; i < out.length; i++) out[i] = vals.get(i);
-        return out;
-    }
-
-    /** 延迟列表：必须保留 0 与位置（0 也是合法延迟），不能像 uid 列表那样去重/过滤。 */
-    private static int[] parseLatencyList(String s) {
-        if (s == null) return new int[0];
-        s = s.trim();
-        if (s.length() == 0 || s.equals("-")) return new int[0];
-        String[] parts = s.split(",");
-        int[] out = new int[parts.length];
-        for (int i = 0; i < parts.length; i++) {
-            out[i] = Math.max(0, Math.min(200, parseInt(parts[i].trim(), 0)));
-        }
         return out;
     }
 

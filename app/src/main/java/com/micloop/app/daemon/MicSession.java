@@ -20,6 +20,9 @@ final class MicSession {
     static final int CHUNK_BYTES = Mixer.OUT_BYTES;   // 3840 = 20ms 立体声 16-bit
     /** 每次采集读 20ms（960 帧），和 Mixer 输出块 / 注入写块保持一致（与 GlassMic 相同）。 */
     static final int CAPTURE_FRAMES = 960;
+    /** 固定延迟：目标注入缓冲 40ms；音源与麦克风额外延迟一律 0ms（不再开放调节）。 */
+    static final int TARGET_BUFFER_MS = 40;
+    static final int TARGET_BUFFER_FRAMES = TARGET_BUFFER_MS * SAMPLE_RATE / 1000;
     /** 每个麦克风归属在没有任何非零样本时试多久就换下一个（秒）。 */
     private static final int SECONDS_PER_ATTRIBUTION = 3;
 
@@ -38,8 +41,6 @@ final class MicSession {
     private final Object micLock = new Object();
     private MicSource micSource;
     private volatile int micGainPct = 100;
-    /** 真实麦克风这一路自己的额外延迟（毫秒）。 */
-    private volatile int micLatencyMs = 0;
 
     volatile boolean running = true;
     private volatile boolean firstWritePublished = false;
@@ -54,8 +55,8 @@ final class MicSession {
     private volatile int explodeFx = 0;
     private Thread writerThread;
 
-    MicSession(Context context, int[] targetUids, int[] targetLatencyMs,
-               int[] sourceUids, int[] sourceGains, int[] sourceLatencyMs, int micLatencyMs,
+    MicSession(Context context, int[] targetUids,
+               int[] sourceUids, int[] sourceGains,
                String musicPath, boolean loop, int musicGainPct,
                boolean micEnabled, int micGainPct,
                boolean denoiseEnabled, int denoiseLevel,
@@ -63,7 +64,6 @@ final class MicSession {
         this.context = context;
         this.api = AudioApi.create(context);
         this.micGainPct = clamp(micGainPct);
-        this.micLatencyMs = Math.max(0, Math.min(MAX_LATENCY_MS_VALUE, micLatencyMs));
         this.micDsp = new DspChain(denoiseEnabled, denoiseLevel, explodeEnabled, explodeLevel,
                 explodeEffect, CAPTURE_FRAMES);
         MicServerMain.logLine("AudioApi 就绪: " + api.describe());
@@ -73,13 +73,12 @@ final class MicSession {
         for (int ti = 0; ti < targetUids.length; ti++) {
             int uid = targetUids[ti];
             if (uid <= 0) continue;
-            int ms = targetLatencyMs != null && ti < targetLatencyMs.length ? targetLatencyMs[ti] : 40;
-            int frames = framesForLatency(ms);
+            int frames = TARGET_BUFFER_FRAMES;
             try {
                 AudioApi.TargetHandle h = api.openTarget(uid, frames);
                 targets.add(h);
                 MicServerMain.logLine("目标 uid=" + uid + " 注入缓冲=" + frames + " 帧("
-                        + (frames * 1000 / SAMPLE_RATE) + "ms)");
+                        + TARGET_BUFFER_MS + "ms)");
             } catch (Throwable t) {
                 MicServerMain.logLine("目标 uid=" + uid + " 打开失败: " + MicServerMain.brief(t));
                 warnings.add("target " + uid + ": " + MicServerMain.brief(t));
@@ -95,11 +94,9 @@ final class MicSession {
             int uid = sourceUids[i];
             if (uid <= 0) continue;
             int gain = i < sourceGains.length ? clamp(sourceGains[i]) : 100;
-            int latMs = sourceLatencyMs != null && i < sourceLatencyMs.length
-                    ? Math.max(0, Math.min(MAX_LATENCY_MS_VALUE, sourceLatencyMs[i])) : 0;
             try {
                 AudioApi.CaptureHandle h = api.openCapture(uid);
-                Capture c = new Capture(h, gain, latMs);
+                Capture c = new Capture(h, gain);
                 captures.add(c);
             } catch (Throwable t) {
                 MicServerMain.logLine("来源 uid=" + uid + " 打开失败: " + MicServerMain.brief(t));
@@ -118,66 +115,12 @@ final class MicSession {
         if (micEnabled) {
             micSource = new MicSource(this, micGainPct);
         }
-        MicServerMain.logLine("音源延迟: " + latencySummary(sourceUids, sourceLatencyMs)
-                + " 麦克风=" + micLatencyMs + "ms 目标注入缓冲="
-                + (targetLatencyMs != null && targetLatencyMs.length > 0 ? targetLatencyMs[0] : 40) + "ms");
-    }
-
-    private static String latencySummary(int[] uids, int[] latMs) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < uids.length; i++) {
-            if (i > 0) sb.append(", ");
-            sb.append(uids[i]).append('=');
-            sb.append(latMs != null && i < latMs.length ? latMs[i] : 0).append("ms");
-        }
-        return sb.length() == 0 ? "-" : sb.toString();
+        MicServerMain.logLine("固定延迟：目标注入缓冲=" + TARGET_BUFFER_MS
+                + "ms，音源/麦克风额外延迟=0ms");
     }
 
     private static int clamp(int pct) {
         return Math.max(0, Math.min(100, pct));
-    }
-
-    /** 毫秒 → 注入缓冲帧数（48kHz）。10–200ms，最小 480 帧（10ms）。 */
-    static int framesForLatency(int ms) {
-        int v = Math.max(10, Math.min(200, ms));
-        return v * SAMPLE_RATE / 1000;
-    }
-
-    /** 每一路音源延迟的上限（毫秒）。 */
-    static final int MAX_LATENCY_MS_VALUE = 200;
-
-    /** 毫秒 → 这一路要压住的帧数（48kHz）。 */
-    static int framesForSourceLatency(int ms) {
-        int v = Math.max(0, Math.min(MAX_LATENCY_MS_VALUE, ms));
-        return v * SAMPLE_RATE / 1000;
-    }
-
-    /** 运行中改某一路音源的额外延迟：补静音或丢旧帧，不重建会话。 */
-    void setSourceLatency(int uid, int ms) {
-        int frames = framesForSourceLatency(ms);
-        int hit = 0;
-        for (int i = 0; i < captures.size(); i++) {
-            Capture c = captures.get(i);
-            if (c.handle.uid != uid) continue;
-            try {
-                c.track.setLatencyFrames(frames);
-                hit++;
-                MicServerMain.logLine("来源 uid=" + uid + " 延迟改为 " + ms + "ms(" + frames
-                        + " 帧)，当前水位=" + c.track.pendingFrames() + " 帧");
-            } catch (Throwable t) {
-                MicServerMain.logLine("来源 uid=" + uid + " 改延迟失败: " + MicServerMain.brief(t));
-            }
-        }
-        MicServerMain.logLine("SRCLAT uid=" + uid + " " + ms + "ms hit=" + hit);
-    }
-
-    /** 真实麦克风这一路的额外延迟。 */
-    void setMicLatency(int ms) {
-        micLatencyMs = Math.max(0, Math.min(MAX_LATENCY_MS_VALUE, ms));
-        synchronized (micLock) {
-            if (micSource != null) micSource.applyLatency(micLatencyMs);
-        }
-        MicServerMain.logLine("麦克风延迟=" + micLatencyMs + "ms");
     }
 
     // ------------------------------------------------------------ 运行时调节
@@ -411,13 +354,11 @@ final class MicSession {
         volatile long bytes = 0;
         volatile boolean first = true;
 
-        Capture(AudioApi.CaptureHandle h, int gainPct, int latencyMs) {
+        Capture(AudioApi.CaptureHandle h, int gainPct) {
             this.handle = h;
             int ch = Math.max(1, Math.min(2, h.channels));
             this.buf = new byte[CAPTURE_FRAMES * ch * 2];
             this.track = mixer.newTrack(gainPct);
-            // 这一路先压上 latencyMs 的静音水位，之后进来的数据自然被推后同样的时间
-            this.track.setLatencyFrames(framesForSourceLatency(latencyMs));
         }
 
         void setGain(int pct) {
@@ -678,14 +619,8 @@ final class MicSession {
             return lastPeak;
         }
 
-        /** 运行中调整这一路的额外延迟（只动水位，不重开麦克风）。 */
-        void applyLatency(int ms) {
-            track.setLatencyFrames(framesForSourceLatency(ms));
-        }
-
         synchronized void start() {
             if (active) return;
-            track.setLatencyFrames(framesForSourceLatency(session.micLatencyMs));
             active = true;
             bytes = 0;
             lastPeak = 0;
@@ -694,7 +629,7 @@ final class MicSession {
             thread.setDaemon(true);
             thread.start();
             MicServerMain.logLine("真实麦克风采集启动（独立子进程直接读麦克风） gain=" + track.getGain()
-                    + " 延迟=" + session.micLatencyMs + "ms 目标数=" + session.targets.size()
+                    + " 目标数=" + session.targets.size()
                     + " 降噪=" + (micDsp.isDenoiseEnabled() ? "开" : "关")
                     + " 炸麦=" + (micDsp.isExplodeEnabled() ? "开" : "关"));
         }

@@ -12,16 +12,11 @@ import org.json.JSONObject
 import java.text.Collator
 import java.util.Locale
 
-/**
- * 一个被选中的应用（替换目标或音频来源）。
- * latencyMs 只对音频来源有意义：这一路音频整体额外往后推多少毫秒（0 = 完全不推迟）。
- * 每个来源单独设置，因为不同音源对同步的要求不一样（麦克风要跟嘴同步，音乐可以多等一点）。
- */
+/** 一个被选中的应用（替换目标或音频来源）。 */
 data class SelectedApp(
     val pkg: String,
     val label: String,
     val gain: Int = 100,
-    val latencyMs: Int = 0,
 )
 
 /** 启动器里可见的已安装应用（带拼音索引，供搜索用） */
@@ -36,13 +31,9 @@ data class AppInfo(
 
 /** 所有持久化设置：目标/来源/音量、本地音频、麦克风、声音处理、UI 外观 */
 object Store {
-    /** 每一路音源额外延迟的可调范围（毫秒）：0 = 不推迟，越大越稳但越不同步。 */
-    const val MIN_LATENCY_MS = 0
-    const val MAX_LATENCY_MS = 200
-
     /**
-     * 写给目标应用的注入缓冲（毫秒），固定值不再暴露给用户：
-     * 一块混音数据是 20ms，40ms 刚好能装两块，既不会像 20ms 那样被切碎，也不会拖长延迟。
+     * 写给目标应用的注入缓冲（毫秒），固定 40ms 不再暴露给用户：
+     * 一块混音数据是 20ms，40ms 刚好能装两块；再低（20ms）会被系统切碎，再高会拖长延迟。
      */
     const val TARGET_BUFFER_MS = 40
 
@@ -59,7 +50,6 @@ object Store {
     private const val K_MUSIC_GAIN = "music_gain"
     private const val K_MIC_ON = "mic_enabled"
     private const val K_MIC_GAIN = "mic_gain"
-    private const val K_MIC_LATENCY = "mic_latency"
 
     // 声音处理（降噪 / 炸麦）
     private const val K_DENOISE_ON = "dsp_denoise_on"
@@ -177,19 +167,6 @@ object Store {
 
     fun setSources(c: Context, list: List<SelectedApp>) = setSelections(c, K_SOURCES, list)
 
-    /** 设置某一路音源的额外延迟。 */
-    fun micLatency(c: Context): Int =
-        sp(c).getInt(K_MIC_LATENCY, 0).coerceIn(MIN_LATENCY_MS, MAX_LATENCY_MS)
-
-    fun setMicLatency(c: Context, ms: Int) =
-        sp(c).edit().putInt(K_MIC_LATENCY, ms.coerceIn(MIN_LATENCY_MS, MAX_LATENCY_MS)).apply()
-
-    fun setSourceLatency(c: Context, pkg: String, latencyMs: Int) {
-        val v = latencyMs.coerceIn(MIN_LATENCY_MS, MAX_LATENCY_MS)
-        val list = sources(c).map { if (it.pkg == pkg) it.copy(latencyMs = v) else it }
-        setSources(c, list)
-    }
-
     fun setSourceGain(c: Context, pkg: String, gain: Int) {
         val g = gain.coerceIn(0, 100)
         val list = sources(c).map { if (it.pkg == pkg) it.copy(gain = g) else it }
@@ -210,7 +187,6 @@ object Store {
                         pkg = pkg,
                         label = o.optString("label", pkg),
                         gain = o.optInt("gain", 100).coerceIn(0, 100),
-                        latencyMs = o.optInt("latency", 0).coerceIn(MIN_LATENCY_MS, MAX_LATENCY_MS),
                     )
                 )
             }
@@ -227,7 +203,6 @@ object Store {
             o.put("pkg", s.pkg)
             o.put("label", s.label)
             o.put("gain", s.gain.coerceIn(0, 100))
-            o.put("latency", s.latencyMs.coerceIn(MIN_LATENCY_MS, MAX_LATENCY_MS))
             arr.put(o)
         }
         sp(c).edit().putString(key, arr.toString()).apply()
@@ -341,15 +316,12 @@ object Store {
         }
         val src = sources(ctx).mapNotNull { s ->
             val uid = uidOf(ctx, s.pkg)
-            if (uid > 0) Triple(uid, s.gain, s.latencyMs.coerceIn(MIN_LATENCY_MS, MAX_LATENCY_MS)) else null
+            if (uid > 0) uid to s.gain else null
         }
         return Config(
             targets = picked.toIntArray(),
-            targetLatencyMs = IntArray(picked.size) { TARGET_BUFFER_MS },
             sources = src.map { it.first }.toIntArray(),
             sourceGains = src.map { it.second }.toIntArray(),
-            sourceLatencyMs = src.map { it.third }.toIntArray(),
-            micLatencyMs = micLatency(c),
             musicPath = musicPath(ctx),
             loop = musicLoop(ctx),
             gain = musicGain(ctx),

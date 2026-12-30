@@ -105,7 +105,7 @@ public final class MicChildMain {
             log("已连接守护进程，开始推送 PCM：" + header.trim()
                     + " 缓冲=" + record.getBufferSizeInFrames() + " 帧");
 
-            final byte[] buf = new byte[1920 * 2];
+            final byte[] buf = new byte[1920];
             long total = 0;
             long stampLogged = 0;
             long silenceChecked = 0;
@@ -249,7 +249,7 @@ public final class MicChildMain {
         int min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT);
         if (min <= 0) min = 1920;
-        if (min < 1920 * 4) min = 1920 * 4;
+        if (min < 1920 * 2) min = 1920 * 2;   // 固定 40ms 缓冲（20ms 一块，留一块余量）
         for (int i = 0; i < sources.length; i++) {
             AudioRecord r = null;
             try {
@@ -311,7 +311,7 @@ public final class MicChildMain {
         int min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT);
         if (min <= 0) min = 1920;
-        if (min < 1920 * 4) min = 1920 * 4;
+        if (min < 1920 * 2) min = 1920 * 2;   // 固定 40ms 缓冲（20ms 一块，留一块余量）
 
         for (int i = 0; i < sources.length; i++) {
             AudioRecord r = null;

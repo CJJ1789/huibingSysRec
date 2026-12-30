@@ -234,30 +234,6 @@ final class MicController {
         }, "micloop-dsp").start();
     }
 
-    /** 单一路音源的额外延迟（毫秒），内录中实时生效（补静音 / 丢旧帧，不重建会话）。 */
-    static void setSourceLatency(final int uid, final int latencyMs) {
-        final int v = Math.max(0, Math.min(200, latencyMs));
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                if (state == STATE_RUNNING) writeCommand("SRCLAT|" + uid + "|" + v, 2000);
-                log("来源 uid=" + uid + " 延迟=" + v + "ms");
-            }
-        }, "micloop-lat").start();
-    }
-
-    /** 真实麦克风这一路的额外延迟（毫秒），内录中实时生效。 */
-    static void setMicLatency(final int latencyMs) {
-        final int v = Math.max(0, Math.min(200, latencyMs));
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                if (state == STATE_RUNNING) writeCommand("MICLAT|" + v, 2000);
-                log("麦克风延迟=" + v + "ms");
-            }
-        }, "micloop-miclat").start();
-    }
-
     // ------------------------------------------------------------ 授权检测
 
     static boolean hasRoot(boolean force) {
@@ -380,12 +356,7 @@ final class MicController {
             sb.append('|').append(cfg.explodeEnabled ? '1' : '0');
             sb.append('|').append(cfg.explodeLevel);
             sb.append('|').append(cfg.explodeEffect);
-            // 第 14 段：每个替换目标自己的注入缓冲毫秒数（内部固定 40ms，不再暴露）
-            sb.append('|').append(joinInts(cfg.targetLatencyMs));
-            // 第 15 段：每一路音源自己的额外延迟毫秒数（0–200），与来源顺序一一对应
-            sb.append('|').append(joinInts(cfg.sourceLatencyMs));
-            // 第 16 段：真实麦克风这一路自己的额外延迟毫秒数（0–200）
-            sb.append('|').append(cfg.micLatencyMs);
+            // 延迟一律固定（内部常量），不再由 App 下发
             String injectCmd = sb.toString();
             log("发送命令: " + injectCmd);
             boolean sent = writeCommand(injectCmd, 3000);

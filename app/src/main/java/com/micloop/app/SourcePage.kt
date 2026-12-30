@@ -116,13 +116,6 @@ private fun SourceAppsSection(
                     state.setSourceGain(sel.pkg, g)
                 },
             )
-            LatencyControls(
-                label = sel.label,
-                title = t["source.latency"],
-                latencyMs = sel.latencyMs,
-                enabled = info != null,
-                onChange = { ms -> state.setSourceLatency(sel.pkg, ms) },
-            )
         }
         MochiListRow(
             title = t["source.add"],
@@ -236,13 +229,6 @@ private fun MicSection(state: AppState) {
                 state.updateMicGain(g)
             },
         )
-        LatencyControls(
-            label = t["mic.row"],
-            title = t["source.latency"],
-            latencyMs = state.micLatency,
-            enabled = state.micEnabled,
-            onChange = { ms -> state.updateMicLatency(ms) },
-        )
     }
 }
 
@@ -331,35 +317,4 @@ private fun DspSection(state: AppState) {
             },
         )
     }
-}
-
-/**
- * 单一路音源自己的额外延迟：这一路音频整体往后推多少毫秒（0 = 不推迟）。
- * 每路一套，互不影响——麦克风可以 0，音乐可以多等一点。
- */
-@Composable
-private fun LatencyControls(
-    label: String,
-    title: String,
-    latencyMs: Int,
-    enabled: Boolean,
-    onChange: (Int) -> Unit,
-) {
-    var dragging by remember(label) { mutableStateOf<Float?>(null) }
-    val shown = dragging ?: latencyMs.toFloat()
-
-    MochiListSliderRow(
-        value = shown,
-        onValueChange = { dragging = it },
-        valueRange = Store.MIN_LATENCY_MS.toFloat()..Store.MAX_LATENCY_MS.toFloat(),
-        title = title,
-        valueText = "${shown.roundToInt()} ms",
-        leading = { MochiLucideIcon("timer") },
-        enabled = enabled,
-        onValueChangeFinished = {
-            val ms = (dragging ?: latencyMs.toFloat()).roundToInt()
-            dragging = null
-            onChange(ms)
-        },
-    )
 }
