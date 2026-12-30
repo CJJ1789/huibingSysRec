@@ -21,7 +21,7 @@ final class MicSession {
     /** 每次采集读 20ms（960 帧），和 Mixer 输出块 / 注入写块保持一致（与 GlassMic 相同）。 */
     static final int CAPTURE_FRAMES = 960;
     /** 固定延迟：目标注入缓冲 40ms；音源与麦克风额外延迟一律 0ms（不再开放调节）。 */
-    static final int TARGET_BUFFER_MS = 40;
+    static final int TARGET_BUFFER_MS = 20;
     static final int TARGET_BUFFER_FRAMES = TARGET_BUFFER_MS * SAMPLE_RATE / 1000;
     /** 每个麦克风归属在没有任何非零样本时试多久就换下一个（秒）。 */
     private static final int SECONDS_PER_ATTRIBUTION = 3;

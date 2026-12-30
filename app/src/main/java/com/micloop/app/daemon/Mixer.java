@@ -11,7 +11,7 @@ import java.util.List;
  * 写出线程每 20ms 从所有 Track 各取 960 帧相加、饱和后写入目标的虚拟麦克风。
  * 某一路暂时没数据就按静音处理，不会阻塞其它来源。
  *
- * 延迟固定为最低：某路积压超过 80ms 就裁掉最旧的、保留最新 40ms（同时打日志），
+ * 延迟固定为最低：某路积压超过 60ms 就裁掉最旧的、保留最新 20ms（同时打日志），
  * 避免队列越积越多把声音拖得“慢半拍”；同时保留 40ms 余量，不做更激进裁剪以免切碎。
  */
 final class Mixer {
@@ -74,9 +74,9 @@ final class Mixer {
         private int count = 0;
         private volatile int gainPct;
 
-        // 积压上限：超过 80ms 就裁到 40ms，把延迟封顶在可接受的小范围内
-        private static final int TRIM_MAX_FRAMES = 3840;    // 80ms @48k
-        private static final int TRIM_KEEP_FRAMES = 1920;   // 40ms @48k
+        // 积压上限：超过 60ms 就裁到 20ms，把延迟封顶在可接受的小范围内
+        private static final int TRIM_MAX_FRAMES = 2880;    // 60ms @48k
+        private static final int TRIM_KEEP_FRAMES = 960;    // 20ms @48k
         private long lastTrimLogMs = 0L;
         private long droppedFrames = 0;
 

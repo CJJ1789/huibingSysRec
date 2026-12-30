@@ -173,7 +173,7 @@ final class AudioApi {
     // ------------------------------------------------------------ 目标注入
 
     /**
-     * @param bufferFrames 目标注入通道的缓冲帧数（固定 1920=40ms，写块 960=20ms 的两倍）。
+     * @param bufferFrames 目标注入通道的缓冲帧数（固定 960=20ms）。
      */
     TargetHandle openTarget(int targetUid, int bufferFrames) throws Exception {
         if (targetUid <= 0) throw new IllegalArgumentException("无效目标 uid=" + targetUid);
@@ -230,7 +230,7 @@ final class AudioApi {
                             + ", flags=0x" + Integer.toHexString(flags) + ")");
                 }
                 // 注入缓冲长度直接决定「声音晚多久才到目标应用」：缓冲里堆着的音频就是延迟。
-                // 固定 40ms（两块 20ms 写块）：20ms 会被系统成簇消费切碎，再高会拖长延迟。
+                // 固定 20ms（一块写块）：尽量压低人听到的延迟；如出现断音/爆音可回调到 40ms。
                 int reqFrames = bufferFrames > 0 ? bufferFrames : 4800;
                 try {
                     int cur = track.getBufferSizeInFrames();

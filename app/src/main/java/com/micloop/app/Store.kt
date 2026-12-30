@@ -31,12 +31,6 @@ data class AppInfo(
 
 /** 所有持久化设置：目标/来源/音量、本地音频、麦克风、声音处理、UI 外观 */
 object Store {
-    /**
-     * 写给目标应用的注入缓冲（毫秒），固定 40ms 不再暴露给用户：
-     * 一块混音数据是 20ms，40ms 刚好能装两块；再低（20ms）会被系统切碎，再高会拖长延迟。
-     */
-    const val TARGET_BUFFER_MS = 40
-
     /** 默认主题色 0xFF2B6A5A（原来的墨绿） */
     val DEFAULT_SEED_COLOR = 0xFF2B6A5A.toInt()
 
