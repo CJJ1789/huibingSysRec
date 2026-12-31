@@ -1,2 +1,2 @@
-27.1.1
+26.12.31
 https://github.com/CJJ1789/huibingSysRec/releases
