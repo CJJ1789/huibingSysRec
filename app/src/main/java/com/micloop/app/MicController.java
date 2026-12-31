@@ -362,7 +362,7 @@ final class MicController {
                     + "pkill -f 'com.micloop.app.daemon.MicServerMai[n]' >/dev/null 2>&1; "
                     + "SETSID=$(command -v setsid 2>/dev/null); "
                     + "$SETSID sh /data/local/tmp/.micloop.sh 0 " + Process.myUid() + " '"
-                    + shQuote(micDir.getAbsolutePath()) + "'"
+                    + shQuote(micDir.getAbsolutePath()) + "' " + Process.myPid()
                     + " > /data/local/tmp/.micloop_boot.log 2>&1 & "
                     + "echo LAUNCHED apk=" + apk;
             SuResult lr = exec(launch, 8000);

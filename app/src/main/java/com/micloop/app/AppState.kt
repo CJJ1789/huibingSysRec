@@ -116,8 +116,25 @@ class AppState(context: Context) {
     /** 一次性提示（Toast），UI 用 LaunchedEffect 消费后清空 */
     var notice by mutableStateOf<String?>(null)
 
+    /** 应用列表：启动时后台预加载好，选择页直接读缓存，不再点进去才现查现加载（会卡一下）。 */
+    private var appsTick by mutableIntStateOf(0)
+
     val apps: List<AppInfo>
-        get() = Store.loadApps(app)
+        get() {
+            appsTick // 读一下可知状态，后台加载完会触发重组
+            return Store.loadApps(app)
+        }
+
+    /** 后台刷新应用列表（用户点「刷新」时用），不阻塞界面。 */
+    fun refreshApps() {
+        Thread {
+            try {
+                Store.loadApps(app, force = true)
+            } catch (_: Throwable) {
+            }
+            main.post { appsTick++ }
+        }.start()
+    }
 
     private val listener = MicController.Listener { st, msg ->
         main.post {
@@ -127,8 +144,17 @@ class AppState(context: Context) {
     }
 
     init {
-        Store.ensureDefaultTarget(app)
         targets = Store.targets(app)
+        // 后台线程预加载已安装应用列表（顺带补首次启动的默认目标），
+        // 打开「添加替换目标 / 音频来源」时直接用缓存，不再点进去才现查现加载而卡一下
+        Thread {
+            try { Store.ensureDefaultTarget(app) } catch (_: Throwable) {}
+            try { Store.loadApps(app, force = true) } catch (_: Throwable) {}
+            main.post {
+                appsTick++
+                targets = Store.targets(app)
+            }
+        }.start()
         MicController.setLang(resolveLangCode())
         MicController.addListener(listener)
         MicController.probe(app)
@@ -354,10 +380,12 @@ class AppState(context: Context) {
 
     private val sp get() = app.getSharedPreferences("micloop_update", android.content.Context.MODE_PRIVATE)
 
-    /** 启动时静默检查：一天最多一次，只有发现更高版本才提示。 */
+    /** 启动时静默检查：同一版本一天最多一次，换版本（刚升级/覆盖安装）一定重查一次，只有发现更高版本才提示。 */
     private fun autoCheckUpdate() {
         val last = sp.getLong("lastCheck", 0L)
-        if (System.currentTimeMillis() - last < 24L * 3600L * 1000L) return
+        val lastVer = sp.getString("lastCheckVersion", null)
+        if (lastVer == Update.currentVersion() &&
+            System.currentTimeMillis() - last < 24L * 3600L * 1000L) return
         runUpdateCheck(manual = false)
     }
 
@@ -374,7 +402,10 @@ class AppState(context: Context) {
             val r = Update.check()
             main.post {
                 updateChecking = false
-                sp.edit().putLong("lastCheck", System.currentTimeMillis()).apply()
+                sp.edit()
+                    .putLong("lastCheck", System.currentTimeMillis())
+                    .putString("lastCheckVersion", Update.currentVersion())
+                    .apply()
                 val latest = r.latest
                 updateUrl = r.url
                 if (latest == null) {

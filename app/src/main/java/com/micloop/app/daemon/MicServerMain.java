@@ -78,14 +78,16 @@ public final class MicServerMain {
         logLine("=== MicServerMain start " + argInfo + " ===");
         int managerUid = 0;
         int appUid = -1;
+        int appPid = -1;
         String micDir = "";
         try {
             if (args != null && args.length > 0) managerUid = Integer.parseInt(args[0].trim());
             if (args != null && args.length > 1) appUid = Integer.parseInt(args[1].trim());
             if (args != null && args.length > 2) micDir = args[2];
+            if (args != null && args.length > 3) appPid = Integer.parseInt(args[3].trim());
         } catch (Throwable ignored) {
         }
-        logLine("managerUid=" + managerUid + " appUid=" + appUid + " micDir=" + micDir);
+        logLine("managerUid=" + managerUid + " appUid=" + appUid + " appPid=" + appPid + " micDir=" + micDir);
 
         publishState("IDLE|starting");
 
@@ -155,6 +157,15 @@ public final class MicServerMain {
         String lastCmd = "";
         boolean alive = true;
         while (alive) {
+            // App 进程没了（比如从最近任务划掉后台被系统杀掉）：守护进程自己收尾退出，
+            // 不再等 App 发 QUIT（划掉时 App 往往来不及发就已被杀）
+            if (appPid > 0 && !new File("/proc/" + appPid).exists()) {
+                logLine("App 进程(" + appPid + ")已退出，自动停止内录");
+                stopCurrent();
+                publishState("IDLE|appgone");
+                alive = false;
+                break;
+            }
             String raw = readText(CMD_PATH);
             if (raw != null) {
                 String cmd = firstCommandLine(raw);

@@ -13,7 +13,7 @@ android {
         minSdk = 33
         targetSdk = 34
         versionCode = 2711
-        versionName = "27.1.1"
+        versionName = "26.12.31"
         // 只保留中英两种语言，砍掉三方库自带的其他几十种语言资源
         resourceConfigurations += listOf("zh", "en")
         // 只打 arm64：安卓 13（minSdk 33）及以上的设备基本都是 64 位，32 位机型极少，没必要带上。

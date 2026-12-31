@@ -21,9 +21,9 @@ import ui.feice.mochi.navigation.MochiLazyCompactTitleScaffold
 fun AppPickerScreen(state: AppState, target: Boolean) {
     val t = state.texts
     val context = LocalContext.current
-    var refresh by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
-    val allApps = remember(refresh) { Store.loadApps(context, force = true) }
+    // 应用列表已在 AppState 启动时后台预加载，这里直接读缓存；点右上角刷新才后台重查
+    val allApps = state.apps
     val list = remember(allApps, query) {
         val q = query.trim()
         if (q.isEmpty()) {
@@ -39,7 +39,7 @@ fun AppPickerScreen(state: AppState, target: Boolean) {
         title = if (target) t["pick.target"] else t["pick.source"],
         subtitle = t.f("pick.selected", selected.size),
         navigationIcon = { MochiBackButton() },
-        actions = { MochiBarButton(text = t["action.refresh"], onClick = { refresh++ }) },
+        actions = { MochiBarButton(text = t["action.refresh"], onClick = { state.refreshApps() }) },
         searchBar = {
             MochiSearchBar(
                 query = query,
